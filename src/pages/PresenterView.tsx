@@ -1,11 +1,11 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Square, SkipForward, Maximize, Minimize, Users, Trophy, BarChart3, Clock, UserCircle, CheckCircle2, Infinity as LucideInfinity } from 'lucide-react';
+import { Play, Square, SkipForward, Maximize, Minimize, Users, Trophy, BarChart3, Clock, UserCircle, Infinity as LucideInfinity } from 'lucide-react';
 import { type Room, type Quiz, type QuizQuestion, type RoomParticipant, type QuizAnswer, type AvatarData, MATCHING_PAIR_COLORS, ANSWER_COLORS, isRoomUnlimitedTime, getQuestionEffectiveTimeLimit } from '@/types/quiz';
 import { Avatar } from '@/components/quiz/Avatar';
 import { Podium } from '@/components/quiz/Podium';
@@ -32,6 +32,9 @@ import { useRoomAuthority } from '@/hooks/useRoomAuthority';
 import { syncServerClock, isServerClockSynced } from '@/lib/serverClock';
 import { getQuestionStartLocal, useNow } from '@/lib/questionTimer';
 import { ConnectionBanner } from '@/components/quiz/ConnectionBanner';
+import { CorrectMark } from '@/components/quiz/AnswerMarks';
+import { AnimatedLeaderboard } from '@/components/quiz/AnimatedLeaderboard';
+import { shuffleMatchingColumns, seededRandom } from '@/lib/matchingShuffle';
 
 const COLORS = ANSWER_COLORS;
 
@@ -152,6 +155,14 @@ const PresenterView = () => {
         ? timeLimitSec
         : Math.min(timeLimitSec, Math.max(0, Math.ceil((startAt + timeLimitSec * 1000 - nowMs) / 1000)));
 
+  // Párosítás: a kivetítőn is keverten jelenjenek meg az elemek (különben a megoldás leolvasható).
+  // A mag a szobához és a kérdéshez kötött, így frissítéskor sem ugrál a sorrend.
+  const matchingColumns = useMemo(() => {
+    if (currentQ?.type !== 'matching' || !currentQ.pairs?.length) return null;
+    const seed = `${room?.id}:${room?.session_number || 1}:${room?.current_question_index ?? 0}:${currentQ.id}`;
+    return shuffleMatchingColumns(currentQ.pairs, seededRandom(seed));
+  }, [currentQ, room?.id, room?.session_number, room?.current_question_index]);
+
   // Show Ranglista button after podium animation when completed
   useEffect(() => {
     if (!room || room.status !== 'completed') return;
@@ -259,6 +270,7 @@ const PresenterView = () => {
   const leaderboard = getLeaderboard();
   const hasTimeLimit = !isRoomUnlimitedTime(room);
   const showResults = (hasTimeLimit && timer === 0) || allAnswered;
+  const compactQuestion = showResults && !!currentQuestion?.imageUrl;
 
   return (
     <div className="flex min-h-screen flex-col bg-background relative overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/40 via-background to-[#030712]">
@@ -374,29 +386,12 @@ const PresenterView = () => {
 
           {room.status === 'active' && showLeaderboard && (
             <motion.div key="leaderboard" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="w-full max-w-2xl">
-              <h2 className="mb-6 text-center font-display text-3xl font-bold flex items-center justify-center gap-3">
-                <Trophy className="h-8 w-8 text-accent" /> Ranglista
-              </h2>
-              <div className="space-y-3">
-                {leaderboard.slice(0, 10).map((student, i) => (
-                  <motion.div
-                    key={student.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.1 }}
-                    className={`flex items-center justify-between rounded-xl border p-4 ${i === 0 ? 'border-accent bg-accent/10 text-lg' : i < 3 ? 'border-primary/30 bg-primary/5' : ''}`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <span className="font-display text-2xl font-bold text-muted-foreground w-10">{i + 1}.</span>
-                      <Avatar avatar={student.avatar as AvatarData} size="sm" className="h-10 w-10" />
-                      <span className="font-medium text-lg">{student.student_name}</span>
-                    </div>
-                    <div className="flex items-center gap-2 font-display text-xl font-bold text-primary">
-                      <Trophy className="h-5 w-5" /> {student.totalScore}
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
+              <AnimatedLeaderboard
+                participants={participants}
+                answers={answers}
+                sessionNumber={room.session_number || 1}
+                questionIndex={room.current_question_index}
+              />
             </motion.div>
           )}
 
@@ -450,25 +445,40 @@ const PresenterView = () => {
                 </span>
               </div>
 
-              {/* Question */}
-              <div className="mb-6 rounded-2xl bg-card/95 backdrop-blur-md p-6 text-center shadow-2xl border border-primary/20">
-                <h2 className="font-display text-xl font-bold text-card-foreground md:text-3xl leading-snug">
+              {/* Question – az eredmény mutatásakor képes kérdésnél összehúzzuk (kép a szöveg mellé,
+                  kisebben), hogy a diagram és a válaszok is kiférjenek egy képernyőre */}
+              <div
+                className={cn(
+                  'rounded-2xl bg-card/95 backdrop-blur-md shadow-2xl border border-primary/20 transition-all duration-500',
+                  compactQuestion ? 'mb-3 p-4 flex items-center gap-5 text-left' : 'mb-6 p-6 text-center'
+                )}
+              >
+                <h2
+                  className={cn(
+                    'font-display text-xl font-bold text-card-foreground leading-snug',
+                    compactQuestion ? 'flex-1 md:text-2xl' : 'md:text-3xl'
+                  )}
+                >
                   <MathRenderer text={currentQuestion.text} />
                 </h2>
                 {currentQuestion.imageUrl && (
                   <img
                     src={currentQuestion.imageUrl}
                     alt="Kérdés kép"
-                    className="mx-auto mt-6 max-h-64 rounded-xl object-contain shadow-md"
+                    className={cn(
+                      'rounded-xl object-contain shadow-md transition-all duration-500',
+                      compactQuestion ? 'max-h-32 max-w-[35%] shrink-0' : 'mx-auto mt-6 max-h-64'
+                    )}
                   />
                 )}
               </div>
 
               {/* Results Chart */}
-              <QuestionResultsChart 
-                question={currentQuestion} 
-                answers={answersForCurrentQ} 
-                showResults={showResults} 
+              <QuestionResultsChart
+                question={currentQuestion}
+                answers={answersForCurrentQ}
+                showResults={showResults}
+                compact={compactQuestion}
               />
 
               {/* Multiple Choice Answers */}
@@ -484,13 +494,17 @@ const PresenterView = () => {
                         key={opt.id}
                         initial={false}
                         animate={{
-                          scale: showCorrect && isCorrect ? 1.05 : 1,
+                          scale: showCorrect && isCorrect ? 1.04 : 1,
                           boxShadow: showCorrect && isCorrect ? '0 0 20px rgba(34, 197, 94, 0.5)' : 'none'
                         }}
-                        className={`flex items-center justify-between rounded-xl p-4 text-primary-foreground transition-all ${showCorrect
-                          ? isCorrect ? 'bg-quiz-green ring-4 ring-white/20 z-10' : `${color.bg} opacity-30`
-                          : color.bg
-                          }`}
+                        className={cn(
+                          'flex items-center justify-between rounded-xl text-primary-foreground transition-all',
+                          compactQuestion ? 'p-3' : 'p-4',
+                          // Felfedéskor is a saját színén marad, a helyes kiemelést és zöld pipát kap
+                          showCorrect
+                            ? isCorrect ? `${color.bg} ring-4 ring-quiz-green z-10` : `${color.bg} opacity-30`
+                            : color.bg
+                        )}
                       >
                         <div className="flex items-center gap-3">
                           <span className="text-2xl">{color.icon}</span>
@@ -498,9 +512,7 @@ const PresenterView = () => {
                             <MathRenderer text={opt.text || `Válasz ${i + 1}`} />
                           </span>
                         </div>
-                        {showCorrect && isCorrect && (
-                          <CheckCircle2 className="h-6 w-6" />
-                        )}
+                        {showCorrect && isCorrect && <CorrectMark />}
                       </motion.div>
                     );
                   })}
@@ -518,74 +530,67 @@ const PresenterView = () => {
                 </div>
               )}
 
-              {/* Matching Answers */}
-              {currentQuestion.type === 'matching' && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-3">
-                    <h3 className="text-center font-display font-bold text-muted-foreground">Bal oldal</h3>
-                    {(currentQuestion.pairs || []).map((pair, idx) => {
-                      const color = MATCHING_PAIR_COLORS[idx % MATCHING_PAIR_COLORS.length];
-                      return (
-                        <motion.div
-                          key={pair.id}
+              {/* Matching Answers – kérdés közben keverve (és egy helyes pár sem kerül egy sorba);
+                  az eredménynél a párok animáltan egymás mellé rendeződnek, azonos színnel */}
+              {currentQuestion.type === 'matching' && (() => {
+                const pairs = currentQuestion.pairs || [];
+                const pairIndex = new Map(pairs.map((p, idx) => [p.id, idx]));
+                const leftItems = showResults || !matchingColumns
+                  ? pairs.map((p) => ({ id: p.id, text: p.left }))
+                  : matchingColumns.left;
+                const rightItems = showResults || !matchingColumns
+                  ? pairs.map((p) => ({ id: p.id, text: p.right }))
+                  : matchingColumns.right;
+                const renderItem = (item: { id: string; text: string }, side: 'left' | 'right') => {
+                  const idx = pairIndex.get(item.id) ?? 0;
+                  const color = MATCHING_PAIR_COLORS[idx % MATCHING_PAIR_COLORS.length];
+                  return (
+                    <motion.div
+                      key={item.id}
+                      layout
+                      transition={{ layout: { type: 'spring', stiffness: 160, damping: 22 } }}
+                      className={cn(
+                        'relative rounded-xl border bg-card p-4 text-center font-bold shadow-sm transition-colors duration-500',
+                        showResults && cn(color.bg, color.border, 'border-2')
+                      )}
+                    >
+                      {showResults && (
+                        <span
                           className={cn(
-                            "relative rounded-xl border bg-card p-4 text-center font-bold shadow-sm transition-all",
-                            showResults && color && cn(color.bg, color.border, "border-2")
+                            'absolute -top-2.5 px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm',
+                            side === 'left' ? '-left-2' : '-right-2',
+                            color.badge
                           )}
                         >
-                          {showResults && color && (
-                            <span
-                              className={cn(
-                                "absolute -top-2.5 -left-2 px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm",
-                                color.badge
-                              )}
-                            >
-                              {idx + 1}. pár
-                            </span>
-                          )}
-                          <MathRenderer text={pair.left} />
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                  <div className="space-y-3">
-                    <h3 className="text-center font-display font-bold text-muted-foreground">Jobb oldal</h3>
-                    {(currentQuestion.pairs || []).map((pair, idx) => {
-                      const color = MATCHING_PAIR_COLORS[idx % MATCHING_PAIR_COLORS.length];
-                      return (
-                        <motion.div
-                          key={pair.id}
-                          className={cn(
-                            "relative rounded-xl border bg-card p-4 text-center font-bold shadow-sm transition-all",
-                            showResults && color && cn(color.bg, color.border, "border-2")
-                          )}
-                        >
-                          {showResults && color && (
-                            <span
-                              className={cn(
-                                "absolute -top-2.5 -right-2 px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm",
-                                color.badge
-                              )}
-                            >
-                              {idx + 1}. pár
-                            </span>
-                          )}
-                          <MathRenderer text={pair.right} />
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                  {showResults && (
-                    <div className="col-span-full text-center">
-                      <p className="text-sm text-quiz-green font-bold">A helyes párok azonos színnel és számozással vannak jelölve</p>
+                          {idx + 1}. pár
+                        </span>
+                      )}
+                      <MathRenderer text={item.text} />
+                    </motion.div>
+                  );
+                };
+                return (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-3">
+                      <h3 className="text-center font-display font-bold text-muted-foreground">Bal oldal</h3>
+                      {leftItems.map((item) => renderItem(item, 'left'))}
                     </div>
-                  )}
-                </div>
-              )}
+                    <div className="space-y-3">
+                      <h3 className="text-center font-display font-bold text-muted-foreground">Jobb oldal</h3>
+                      {rightItems.map((item) => renderItem(item, 'right'))}
+                    </div>
+                    {showResults && (
+                      <div className="col-span-full text-center">
+                        <p className="text-sm text-quiz-green font-bold">A helyes párok egymás mellett, azonos színnel és számozással láthatók</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* True/False Answers */}
               {currentQuestion.type === 'true-false' && (
-                <div className="grid gap-4 sm:grid-cols-2 py-4">
+                <div className={cn('grid gap-4 sm:grid-cols-2', compactQuestion ? 'py-1' : 'py-4')}>
                   {['Igaz', 'Hamis'].map((text, i) => {
                     const opt = (currentQuestion.options || []).find(o => o.text === text);
                     const isCorrect = opt?.isCorrect;
@@ -599,15 +604,15 @@ const PresenterView = () => {
                           scale: showCorrect && isCorrect ? 1.05 : 1,
                           boxShadow: showCorrect && isCorrect ? '0 0 20px rgba(34, 197, 94, 0.5)' : 'none'
                         }}
-                        className={`flex items-center justify-between rounded-2xl p-6 text-white transition-all ${showCorrect
-                          ? isCorrect ? 'bg-quiz-green ring-4 ring-white/20 z-10' : `${text === 'Igaz' ? 'bg-quiz-blue' : 'bg-quiz-red'} opacity-30`
-                          : text === 'Igaz' ? 'bg-quiz-blue' : 'bg-quiz-red'
-                          }`}
+                        className={cn(
+                          'flex items-center justify-between rounded-2xl text-white transition-all',
+                          compactQuestion ? 'p-4' : 'p-6',
+                          text === 'Igaz' ? 'bg-quiz-blue' : 'bg-quiz-red',
+                          showCorrect && (isCorrect ? 'ring-4 ring-quiz-green z-10' : 'opacity-30')
+                        )}
                       >
                         <span className="text-3xl font-black">{text}</span>
-                        {showCorrect && isCorrect && (
-                          <CheckCircle2 className="h-8 w-8" />
-                        )}
+                        {showCorrect && isCorrect && <CorrectMark size="lg" />}
                       </motion.div>
                     );
                   })}

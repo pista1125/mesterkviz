@@ -13,6 +13,8 @@ import { Avatar } from '@/components/quiz/Avatar';
 import { AvatarSelector } from '@/components/quiz/AvatarSelector';
 import { ReactionButton } from '@/components/quiz/ReactionButton';
 import { MathRenderer } from '@/components/quiz/MathRenderer';
+import { CorrectMark, WrongMark } from '@/components/quiz/AnswerMarks';
+import { shuffleMatchingColumns } from '@/lib/matchingShuffle';
 import { ConnectionBanner } from '@/components/quiz/ConnectionBanner';
 import {
   getRoomById,
@@ -400,14 +402,13 @@ const PlayQuiz = () => {
     if (!quiz || !room || room.status !== 'active' || matchingState.shuffledLeft.length > 0) return;
     const question = quiz.questions[currentQIndex];
     if (question?.type === 'matching' && question.pairs) {
-      const leftItems = question.pairs.map(p => ({ id: p.id, text: p.left }));
-      const rightItems = question.pairs.map(p => ({ id: p.id, text: p.right }));
+      const { left, right } = shuffleMatchingColumns(question.pairs);
       setMatchingState({
         selectedSide: null,
         selectedId: null,
         userPairs: [],
-        shuffledLeft: [...leftItems].sort(() => Math.random() - 0.5),
-        shuffledRight: [...rightItems].sort(() => Math.random() - 0.5),
+        shuffledLeft: left,
+        shuffledRight: right,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1083,10 +1084,11 @@ const PlayQuiz = () => {
 
                   let stateClass: string = color.bg;
                   if (isRevealed) {
+                    // A helyes válasz megtartja a saját színét, csak kiemelést és zöld pipát kap
                     if (option.isCorrect) {
-                      stateClass = 'bg-quiz-green ring-4 ring-white/50 shadow-lg';
+                      stateClass = `${color.bg} ring-4 ring-quiz-green shadow-lg shadow-quiz-green/30`;
                     } else if (isSelected && !option.isCorrect) {
-                      stateClass = 'bg-destructive opacity-80';
+                      stateClass = `${color.bg} opacity-60`;
                     } else {
                       stateClass = `${color.bg} opacity-30`;
                     }
@@ -1118,9 +1120,8 @@ const PlayQuiz = () => {
                       <div className="flex-1">
                         <MathRenderer text={option.text || `Válasz ${i + 1}`} />
                       </div>
-                      {isRevealed && option.isCorrect && (
-                        <CheckCircle2 className="h-6 w-6 text-white shrink-0" />
-                      )}
+                      {isRevealed && option.isCorrect && <CorrectMark />}
+                      {isRevealed && isSelected && !option.isCorrect && <WrongMark />}
                     </motion.button>
                   );
                 })}
@@ -1319,8 +1320,8 @@ const PlayQuiz = () => {
               const getTFClass = (opt: typeof igazOpt, defaultBg: string) => {
                 const isSelected = selectedAnswer === opt?.id;
                 if (isRevealed) {
-                  if (opt?.isCorrect) return 'bg-quiz-green ring-4 ring-white/50 shadow-lg';
-                  if (isSelected && !opt?.isCorrect) return 'bg-destructive opacity-80';
+                  if (opt?.isCorrect) return `${defaultBg} ring-4 ring-quiz-green shadow-lg shadow-quiz-green/30`;
+                  if (isSelected && !opt?.isCorrect) return `${defaultBg} opacity-60`;
                   return `${defaultBg} opacity-30`;
                 }
                 if (answered) {
@@ -1348,7 +1349,8 @@ const PlayQuiz = () => {
                     )}
                   >
                     <span>Igaz</span>
-                    {isRevealed && igazOpt?.isCorrect && <CheckCircle2 className="h-6 w-6 text-white" />}
+                    {isRevealed && igazOpt?.isCorrect && <CorrectMark />}
+                    {isRevealed && selectedAnswer === igazOpt?.id && !igazOpt?.isCorrect && <WrongMark />}
                   </motion.button>
                   <motion.button
                     whileHover={!isLocked ? { scale: 1.02 } : {}}
@@ -1365,7 +1367,8 @@ const PlayQuiz = () => {
                     )}
                   >
                     <span>Hamis</span>
-                    {isRevealed && hamisOpt?.isCorrect && <CheckCircle2 className="h-6 w-6 text-white" />}
+                    {isRevealed && hamisOpt?.isCorrect && <CorrectMark />}
+                    {isRevealed && selectedAnswer === hamisOpt?.id && !hamisOpt?.isCorrect && <WrongMark />}
                   </motion.button>
                 </div>
               );

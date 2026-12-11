@@ -10,6 +10,8 @@ interface QuestionResultsChartProps {
   question: QuizQuestion;
   answers: QuizAnswer[];
   showResults: boolean;
+  /** Kevesebb helyet foglal (pl. ha a kérdéshez kép is tartozik), hogy minden kiférjen egy képernyőre */
+  compact?: boolean;
 }
 
 const TextInputResults: React.FC<{
@@ -197,6 +199,7 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
   question,
   answers,
   showResults,
+  compact = false,
 }) => {
   if (!showResults) return null;
 
@@ -207,9 +210,9 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
       className="mb-4 w-full overflow-hidden"
     >
       {question.type === 'multiple-choice' || question.type === 'true-false' ? (
-        <div className="bg-card rounded-xl p-4 shadow-md border border-border/50 bg-gradient-to-b from-card to-muted/10">
-          <h3 className="text-sm font-bold text-center mb-2 font-display text-muted-foreground uppercase tracking-wider">Válaszok eloszlása</h3>
-          <div className="h-56 w-full">
+        <div className={`bg-card rounded-xl shadow-md border border-border/50 bg-gradient-to-b from-card to-muted/10 ${compact ? 'p-3' : 'p-4'}`}>
+          <h3 className="text-sm font-bold text-center mb-1 font-display text-muted-foreground uppercase tracking-wider">Válaszok eloszlása</h3>
+          <div className={compact ? 'h-40 w-full' : 'h-56 w-full'}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 margin={{ top: 24, right: 8, bottom: 4, left: 8 }}
@@ -219,8 +222,8 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
                   return {
                     name: opt.text,
                     count,
-                    // A felfedett állapotban a helyes válasz gombja zöld → az oszlopa is az
-                    color: opt.isCorrect ? 'hsl(var(--quiz-green))' : color.fill,
+                    // Felfedéskor a gombok megtartják a saját színüket → az oszlopok is
+                    color: color.fill,
                     icon: color.icon,
                     isCorrect: opt.isCorrect,
                   };
@@ -278,11 +281,11 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
                   {question.options.map((opt, index) => (
                     <Cell
                       key={`cell-${index}`}
-                      // Ugyanaz, mint a válaszgomboké felfedés után: helyes = zöld, a többi a saját
-                      // színében halványítva. A szín CSS változóból jön (style-ban, mert SVG
-                      // attribútumban a var() nem működik).
+                      // Ugyanaz, mint a válaszgomboké felfedés után: mind a saját színében, a helyes
+                      // teljes erővel, a többi halványítva. A szín CSS változóból jön (style-ban, mert
+                      // SVG attribútumban a var() nem működik).
                       style={{
-                        fill: opt.isCorrect ? 'hsl(var(--quiz-green))' : getAnswerColor(question, opt, index).fill,
+                        fill: getAnswerColor(question, opt, index).fill,
                         opacity: opt.isCorrect ? 1 : 0.45,
                         transition: 'all 0.3s ease'
                       }}
@@ -297,7 +300,7 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 text-center">
+          <div className={`${compact ? 'mt-0' : 'mt-2'} text-center`}>
             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-tight">
               {answers.length} diák válaszolt
             </span>
