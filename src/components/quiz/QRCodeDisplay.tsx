@@ -101,8 +101,9 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
           />
           {showEnlarge && (
             <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
-              <div className="flex items-center gap-1.5 text-xs font-bold bg-black/60 px-3 py-1.5 rounded-full border border-white/20">
-                <Maximize2 className="h-3.5 w-3.5" /> Nagyítás
+              <div className="flex items-center gap-1.5 text-xs font-bold bg-black/60 px-2 py-1.5 rounded-full border border-white/20">
+                <Maximize2 className="h-3.5 w-3.5" />
+                {size >= 120 && <span className="pr-1">Nagyítás</span>}
               </div>
             </div>
           )}
@@ -140,7 +141,7 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
       {/* Enlarged Dialog for Projection */}
       {showEnlarge && (
         <Dialog open={isEnlarged} onOpenChange={setIsEnlarged}>
-          <DialogContent className="sm:max-w-md text-center flex flex-col items-center p-6">
+          <DialogContent className="sm:max-w-2xl max-h-[95vh] overflow-y-auto text-center flex flex-col items-center p-6">
             <DialogHeader className="items-center text-center">
               <DialogTitle className="font-display text-2xl font-bold tracking-widest text-primary">
                 Szoba: {code}
@@ -177,12 +178,14 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
               </div>
             )}
 
+            {/* Kivetítéshez: a képernyő magasságához igazodó, nagy QR-kód */}
             <div className="bg-white p-6 rounded-3xl shadow-2xl border-4 border-primary/20 my-3">
               <QRCodeSVG
                 value={joinUrl}
-                size={280}
+                size={480}
                 level="Q"
                 className="rounded-xl"
+                style={{ width: 'min(480px, 60vh, 80vw)', height: 'min(480px, 60vh, 80vw)' }}
               />
             </div>
 

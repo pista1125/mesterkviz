@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell, LabelList } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import { isNormalizedMatch } from '@/lib/textNormalization';
@@ -195,6 +194,89 @@ const TextInputResults: React.FC<{
   );
 };
 
+/**
+ * Feleletválasztós / igaz-hamis eloszlás: saját oszlopok, egymáshoz arányos magassággal
+ * (a legtöbb szavazatot kapott válasz = teljes magasság), keskeny oszlopokkal, kis helyigénnyel.
+ */
+const AnswerDistributionBars: React.FC<{
+  question: QuizQuestion;
+  answers: QuizAnswer[];
+  compact: boolean;
+}> = ({ question, answers, compact }) => {
+  const maxHeight = compact ? 64 : 96;
+  const isTrueFalse = question.type === 'true-false';
+
+  const items = question.options.map((opt, index) => {
+    const count = answers.filter((a) => (a.answer as any)?.selectedOptionId === opt.id).length;
+    const color = getAnswerColor(question, opt, index);
+    const rawText = (opt.text || '').replace(/\$/g, '');
+    return {
+      id: opt.id,
+      count,
+      fill: color.fill,
+      icon: color.icon,
+      isCorrect: !!opt.isCorrect,
+      label: rawText.length > 26 ? `${rawText.slice(0, 25)}…` : rawText,
+    };
+  });
+  const maxCount = Math.max(1, ...items.map((i) => i.count));
+
+  return (
+    <div className={`bg-card rounded-xl shadow-md border border-border/50 bg-gradient-to-b from-card to-muted/10 ${compact ? 'p-2' : 'p-3'}`}>
+      <h3 className="text-xs font-bold text-center mb-1 font-display text-muted-foreground uppercase tracking-wider">
+        Válaszok eloszlása
+      </h3>
+      <div className={`flex items-end justify-center ${compact ? 'gap-6' : 'gap-10'}`}>
+        {items.map((item, i) => {
+          const barHeight = item.count > 0 ? Math.max(6, (item.count / maxCount) * maxHeight) : 4;
+          return (
+            <div key={item.id} className="flex flex-col items-center min-w-0" style={{ maxWidth: 160 }}>
+              {/* Szám + oszlop: fix magasságú sávban, alulra igazítva */}
+              <div className="flex flex-col items-center justify-end" style={{ height: maxHeight + 26 }}>
+                <span className={`font-extrabold leading-none mb-1 text-foreground ${compact ? 'text-base' : 'text-lg'}`}>
+                  {item.count}
+                </span>
+                <motion.div
+                  initial={{ height: 0 }}
+                  animate={{ height: barHeight }}
+                  transition={{ type: 'spring', stiffness: 140, damping: 20, delay: i * 0.08 }}
+                  className="rounded-t-md"
+                  style={{
+                    width: compact ? 48 : 64,
+                    background: item.fill,
+                    opacity: item.isCorrect ? 1 : 0.45,
+                  }}
+                />
+              </div>
+              {/* Ikon / felirat */}
+              <div
+                className={`mt-1 font-extrabold leading-tight whitespace-nowrap ${compact ? 'text-sm' : 'text-base'}`}
+                style={{ color: item.isCorrect ? 'hsl(var(--quiz-green))' : 'hsl(var(--foreground))' }}
+              >
+                {item.isCorrect ? `✓ ${item.icon}` : item.icon}
+              </div>
+              {!isTrueFalse && item.label && (
+                <div
+                  className="text-xs font-semibold leading-tight truncate max-w-full"
+                  style={{ color: item.isCorrect ? 'hsl(var(--quiz-green))' : 'hsl(var(--muted-foreground))' }}
+                  title={item.label}
+                >
+                  {item.label}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 text-center">
+        <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-tight">
+          {answers.length} diák válaszolt
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
   question,
   answers,
@@ -210,102 +292,7 @@ export const QuestionResultsChart: React.FC<QuestionResultsChartProps> = ({
       className="mb-4 w-full overflow-hidden"
     >
       {question.type === 'multiple-choice' || question.type === 'true-false' ? (
-        <div className={`bg-card rounded-xl shadow-md border border-border/50 bg-gradient-to-b from-card to-muted/10 ${compact ? 'p-3' : 'p-4'}`}>
-          <h3 className="text-sm font-bold text-center mb-1 font-display text-muted-foreground uppercase tracking-wider">Válaszok eloszlása</h3>
-          <div className={compact ? 'h-40 w-full' : 'h-56 w-full'}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                margin={{ top: 24, right: 8, bottom: 4, left: 8 }}
-                data={question.options.map((opt, index) => {
-                  const count = answers.filter((a) => (a.answer as any)?.selectedOptionId === opt.id).length;
-                  const color = getAnswerColor(question, opt, index);
-                  return {
-                    name: opt.text,
-                    count,
-                    // Felfedéskor a gombok megtartják a saját színüket → az oszlopok is
-                    color: color.fill,
-                    icon: color.icon,
-                    isCorrect: opt.isCorrect,
-                  };
-                })}
-              >
-                <XAxis
-                  dataKey="icon"
-                  axisLine={false}
-                  tickLine={false}
-                  interval={0}
-                  height={58}
-                  tick={(props: any) => {
-                    const { x, y, payload } = props;
-                    const index = payload.index;
-                    const opt = question.options[index];
-                    const isCorrect = !!opt?.isCorrect;
-                    const isTrueFalse = question.type === 'true-false';
-                    const rawText = (opt?.text || '').replace(/\$/g, '');
-                    const label = rawText.length > 26 ? `${rawText.slice(0, 25)}…` : rawText;
-                    // A felirat a gombokkal egyező színű: helyes = zöld, egyébként jól olvasható világos
-                    const mainFill = isCorrect ? 'hsl(var(--quiz-green))' : 'hsl(var(--foreground))';
-                    return (
-                      <g transform={`translate(${x},${y})`}>
-                        <text x={0} y={0} dy={20} textAnchor="middle" style={{ fill: mainFill, fontSize: isTrueFalse ? 18 : 20, fontWeight: 800 }}>
-                          {isCorrect ? `✓ ${payload.value}` : payload.value}
-                        </text>
-                        {!isTrueFalse && label && (
-                          <text x={0} y={0} dy={42} textAnchor="middle" style={{ fill: isCorrect ? 'hsl(var(--quiz-green))' : 'hsl(var(--muted-foreground))', fontSize: 13, fontWeight: 600 }}>
-                            {label}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  }}
-                />
-                <Tooltip 
-                  cursor={{ fill: 'rgba(0,0,0,0.05)' }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const item = payload[0].payload;
-                      return (
-                        <div className="bg-popover border-2 border-primary/20 p-2 rounded-lg shadow-xl backdrop-blur-md text-xs">
-                          <p className="font-black text-primary mb-0.5">{item.name}</p>
-                          <p className="font-bold flex items-center gap-1">
-                            {item.count} szavazat 
-                            {item.isCorrect && <span className="text-quiz-green">✓</span>}
-                          </p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Bar dataKey="count" animationDuration={1000} radius={[8, 8, 0, 0]} maxBarSize={140}>
-                  {question.options.map((opt, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      // Ugyanaz, mint a válaszgomboké felfedés után: mind a saját színében, a helyes
-                      // teljes erővel, a többi halványítva. A szín CSS változóból jön (style-ban, mert
-                      // SVG attribútumban a var() nem működik).
-                      style={{
-                        fill: getAnswerColor(question, opt, index).fill,
-                        opacity: opt.isCorrect ? 1 : 0.45,
-                        transition: 'all 0.3s ease'
-                      }}
-                    />
-                  ))}
-                  <LabelList
-                    dataKey="count"
-                    position="top"
-                    style={{ fill: 'hsl(var(--foreground))', fontSize: 18, fontWeight: 800 }}
-                  />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className={`${compact ? 'mt-0' : 'mt-2'} text-center`}>
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-tight">
-              {answers.length} diák válaszolt
-            </span>
-          </div>
-        </div>
+        <AnswerDistributionBars question={question} answers={answers} compact={compact} />
       ) : question.type === 'text-input' ? (
         <TextInputResults question={question} answers={answers} />
       ) : question.type === 'matching' ? (

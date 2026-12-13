@@ -321,27 +321,21 @@ const PresenterView = () => {
       <div className="flex flex-1 items-center justify-center p-4">
         <AnimatePresence mode="wait">
           {room.status === 'waiting' && (
-            <motion.div key="waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="w-full max-w-5xl">
-              <div className="flex flex-col md:flex-row items-center justify-center gap-8 md:gap-16 mb-12 bg-card/60 backdrop-blur-md p-8 rounded-3xl border border-primary/20 shadow-2xl">
-                <div className="text-center md:text-left space-y-3">
-                  <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">Csatlakozási Szobakód</span>
-                  <div className="font-display text-7xl md:text-8xl font-black tracking-widest text-primary drop-shadow-[0_0_25px_rgba(37,99,235,0.4)]">
+            <motion.div key="waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="w-full max-w-5xl self-start">
+              {/* Kompakt csatlakozási sáv: a hely nagy része a belépő diákoké. A QR-kódra kattintva kinagyítható. */}
+              <div className="mx-auto mb-6 flex w-fit flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 bg-card/60 backdrop-blur-md px-6 py-3 rounded-2xl border border-primary/20 shadow-xl">
+                <div className="text-center sm:text-left space-y-0.5">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Csatlakozási Szobakód</span>
+                  <div className="font-display text-4xl md:text-5xl font-black tracking-widest text-primary drop-shadow-[0_0_15px_rgba(37,99,235,0.35)]">
                     {room.code}
                   </div>
-                  <p className="text-xl md:text-2xl text-muted-foreground font-semibold">
-                    Várakozás a diákokra...
-                  </p>
-                  <p className="text-sm text-muted-foreground/80 font-medium max-w-xs">
-                    Nyisd meg a weboldalt és írd be a kódot, vagy egyszerűen szkenneld be a QR-kódot a telefonoddal!
+                  <p className="text-sm text-muted-foreground font-semibold">
+                    Várakozás a diákokra... ({participants.length} csatlakozott)
                   </p>
                 </div>
 
                 <div className="shrink-0 flex flex-col items-center">
-                  <QRCodeDisplay
-                    code={room.code}
-                    size={200}
-                    subtitle="Szkenneld be a kameráddal a gyors belépéshez!"
-                  />
+                  <QRCodeDisplay code={room.code} size={72} className="gap-1.5" />
                 </div>
               </div>
 
