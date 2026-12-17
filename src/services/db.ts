@@ -18,6 +18,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/integrations/firebase/config';
+import { getServerOffset } from '@/lib/serverClock';
 import type { Quiz, Room, RoomParticipant, QuizAnswer } from '@/types/quiz';
 
 // Hibakezelő a valós idejű figyelőkhöz. Hiba esetén a Firestore leállítja a figyelőt;
@@ -120,10 +121,16 @@ export const deleteQuiz = async (quizId: string): Promise<void> => {
 const toRoom = (snap: DocumentSnapshot): Room => {
   // 'estimate': a tanár saját, még el nem küldött serverTimestamp() írása is kapjon értéket
   const data = snap.data({ serverTimestamps: 'estimate' }) || {};
+  let startedAtMs = tsToMillis(data.question_started_at);
+  // A becsült érték a HELYI óra szerinti → szerveridőre váltjuk, különben egy pontatlan órájú
+  // tanári gépen a kérdésváltás pillanatában felvillannának a válaszok
+  if (startedAtMs !== null && !snap.get('question_started_at', { serverTimestamps: 'none' })) {
+    startedAtMs += getServerOffset();
+  }
   return {
     id: snap.id,
     ...data,
-    question_started_at_ms: tsToMillis(data.question_started_at),
+    question_started_at_ms: startedAtMs,
   } as Room;
 };
 
@@ -174,13 +181,15 @@ export const updateRoom = async (roomId: string, updates: Partial<Room>): Promis
 };
 
 /** Kvíz indítása: a kérdés indulási ideje SZERVERIDŐ, így minden eszköz ugyanakkor látja lejárni. */
-export const startRoomQuiz = async (roomId: string): Promise<void> => {
+export const startRoomQuiz = async (roomId: string, introMs = 0): Promise<void> => {
   await updateDoc(doc(db, 'rooms', roomId), {
     status: 'active',
     started_at: new Date().toISOString(),
     current_question_index: 0,
     question_started_at: serverTimestamp(),
-    question_start_delay_ms: START_COUNTDOWN_MS,
+    question_start_delay_ms: START_COUNTDOWN_MS + introMs,
+    question_intro_ms: introMs,
+    question_start_delays: { '0': START_COUNTDOWN_MS + introMs },
     // Kérdésenkénti indulási idők (a szerveres pontozáshoz: akkor is tudja, mikor indult
     // egy kérdés, ha a tanár közben már továbblépett). Új munkamenetnél újrakezdődik.
     question_starts: { '0': serverTimestamp() },
@@ -189,12 +198,14 @@ export const startRoomQuiz = async (roomId: string): Promise<void> => {
   });
 };
 
-/** Továbblépés egy adott kérdésre (szerver-időbélyeggel). */
-export const goToQuestion = async (roomId: string, index: number): Promise<void> => {
+/** Továbblépés egy adott kérdésre (szerver-időbélyeggel). Az óra a bevezető (introMs) után indul. */
+export const goToQuestion = async (roomId: string, index: number, introMs = 0): Promise<void> => {
   await updateDoc(doc(db, 'rooms', roomId), {
     current_question_index: index,
     question_started_at: serverTimestamp(),
-    question_start_delay_ms: 0,
+    question_start_delay_ms: introMs,
+    question_intro_ms: introMs,
+    [`question_start_delays.${index}`]: introMs,
     [`question_starts.${index}`]: serverTimestamp(),
     all_answered_index: null,
     answer_stats: null,

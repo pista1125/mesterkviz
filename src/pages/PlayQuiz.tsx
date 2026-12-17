@@ -36,6 +36,8 @@ import {
 import { ensureStudentIdentity } from '@/lib/identity';
 import { syncServerClock, isServerClockSynced } from '@/lib/serverClock';
 import { getQuestionStartLocal, useNow, HEARTBEAT_INTERVAL_MS } from '@/lib/questionTimer';
+import { QUESTION_SLIDE_MS, useQuestionPhase, usePreloadImage } from '@/lib/questionIntro';
+import { PODIUM_CEREMONY_MS } from '@/lib/podiumTimeline';
 import {
   Dialog,
   DialogContent,
@@ -160,14 +162,19 @@ const PlayQuiz = () => {
   const hasTimeLimit = !isRoomUnlimitedTime(room);
   const timeLimitSec = currentQuestion ? getQuestionEffectiveTimeLimit(room, currentQuestion) : 15;
   const timerActive = room?.status === 'active' && !showStartCountdown;
+  const introMs = isSubmarine ? 0 : room?.question_intro_ms || 0;
   const [localStart, setLocalStart] = useState<{ key: string; at: number } | null>(null);
   useEffect(() => {
     if (!timerActive) return;
-    setLocalStart({ key: questionKey, at: Date.now() });
+    setLocalStart({ key: questionKey, at: Date.now() + introMs });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerActive, questionKey]);
   const serverStart = !isSubmarine && clockSynced ? getQuestionStartLocal(room) : null;
   const localStartAt = localStart?.key === questionKey ? localStart.at : null;
   const questionStartAt = serverStart ?? localStartAt;
+  // Bevezető: előbb csak a kérdés középen, aztán felcsúszik, végül jönnek a válaszok
+  const introPhase = useQuestionPhase(questionStartAt);
+  usePreloadImage(isSubmarine ? null : quiz?.questions[room?.status === 'active' ? room.current_question_index + 1 : 0]?.imageUrl);
   const now = useNow(500, !!timerActive && hasTimeLimit);
   const deadline = hasTimeLimit && questionStartAt !== null ? questionStartAt + timeLimitSec * 1000 : null;
   const timer = !hasTimeLimit
@@ -180,6 +187,7 @@ const PlayQuiz = () => {
   // A "mindenki válaszolt" jelzést és a számlálót a tanári gép írja a szobába
   const allAnswered = !isSubmarine && room?.all_answered_index != null && room.all_answered_index === room.current_question_index;
   const isRevealed = isSubmarine ? answered : (deadlinePassed || allAnswered || (!hasTimeLimit && answered));
+  const phase = isSubmarine || answered || isRevealed || (introMs === 0 && questionStartAt === null) ? 'answers' : introPhase;
   // Zárolás: lejárt az idő, vagy már felfedték az eredményt (pl. visszatérő diáknál)
   const isTimedOut = deadlinePassed || (isRevealed && !answered);
   const stats = room?.answer_stats;
@@ -481,8 +489,8 @@ const PlayQuiz = () => {
     };
     fetchCompletedData();
 
-    // Show Ranglista button after podium animation finishes (~5s)
-    const timer = setTimeout(() => setShowRanglistaBtn(true), 5500);
+    // Show Ranglista button after podium animation finishes
+    const timer = setTimeout(() => setShowRanglistaBtn(true), PODIUM_CEREMONY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.status, roomId]);
@@ -818,7 +826,7 @@ const PlayQuiz = () => {
           <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="w-full max-w-3xl flex flex-col items-center">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-center mb-2 sm:mb-4 text-white">Kvíz vége!</h1>
             {leaderboard.length > 0 ? (
-              <Podium winners={leaderboard.slice(0, 3) as any} />
+              <Podium winners={leaderboard.slice(0, 3) as any} ceremony />
             ) : (
               <div className="text-center py-8">
                 <Trophy className="mx-auto mb-3 h-14 w-14 text-accent opacity-30" />
@@ -887,9 +895,14 @@ const PlayQuiz = () => {
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className="flex flex-1 flex-col"
+            className={cn('flex flex-1 flex-col', phase === 'reading' && 'justify-center')}
           >
-            <div className="mb-6 rounded-2xl bg-card/95 md:backdrop-blur-md p-6 text-center shadow-xl border border-primary/20">
+            <motion.div
+              layout="position"
+              layoutDependency={phase}
+              transition={{ duration: QUESTION_SLIDE_MS / 1000, ease: 'easeInOut' }}
+              className="mb-6 rounded-2xl bg-card/95 md:backdrop-blur-md p-6 text-center shadow-xl border border-primary/20"
+            >
               <h2 className="font-display text-xl font-bold text-card-foreground md:text-2xl leading-snug">
                 <MathRenderer text={question.text} />
               </h2>
@@ -900,7 +913,7 @@ const PlayQuiz = () => {
                   className="mx-auto mt-4 max-h-48 rounded-xl object-contain shadow-md"
                 />
               )}
-            </div>
+            </motion.div>
 
             {/* Waiting for other players / time to expire */}
             {answered && !isSubmarine && !isTimeout && (!isRevealed || answerCorrect === null) && (
@@ -1074,6 +1087,14 @@ const PlayQuiz = () => {
               </div>
             )}
 
+            {/* Válaszok – felcsúszás közben már foglalják a helyüket, de még nem látszanak */}
+            {phase !== 'reading' && (
+            <motion.div
+              className={cn('flex flex-1 flex-col', phase === 'moving' && 'invisible')}
+              initial={false}
+              animate={phase === 'answers' ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
+              transition={{ duration: 0.35 }}
+            >
             {/* Multiple Choice Answers */}
             {question.type === 'multiple-choice' && (
               <div className="grid flex-1 gap-3 sm:grid-cols-2">
@@ -1373,6 +1394,8 @@ const PlayQuiz = () => {
                 </div>
               );
             })()}
+            </motion.div>
+            )}
           </motion.div>
         </AnimatePresence>
       </div>

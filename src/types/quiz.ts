@@ -69,8 +69,12 @@ export interface Room {
   question_started_at?: unknown;
   /** Kliens oldalon számolt érték: question_started_at milliszekundumban (szerveridő szerint) */
   question_started_at_ms?: number | null;
-  /** Az indulás utáni visszaszámlálás hossza (csak az 1. kérdésnél), ms */
+  /** Ennyivel a question_started_at után indul az óra: visszaszámlálás (1. kérdés) + bevezető, ms */
   question_start_delay_ms?: number;
+  /** Ebből a kérdés-bevezető (olvasás + felcsúszás) hossza, ms */
+  question_intro_ms?: number;
+  /** Kérdésenkénti indulási késleltetés (kérdésindex → ms) a szerveres pontozáshoz */
+  question_start_delays?: Record<string, number>;
 
   // --- A tanári gép által karbantartott összesítők (a diákok csak ezt figyelik) ---
   /** Hány (online) diák válaszolt az aktuális kérdésre */

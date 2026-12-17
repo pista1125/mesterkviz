@@ -123,8 +123,8 @@ const runStudent = async (i, room, quiz) => {
 
     const q = quiz.questions[qIdx];
     if (!q) return;
-    // Emberi gondolkodási idő: 1,5–9 mp (+ visszaszámlálás az 1. kérdésnél)
-    await sleep(rand(1500, 9000) + (qIdx === 0 ? r.question_start_delay_ms || 0 : 0));
+    // Emberi gondolkodási idő: 1,5–9 mp (+ visszaszámlálás és kérdés-bevezető)
+    await sleep(rand(1500, 9000) + (r.question_start_delay_ms || 0));
 
     let answer = {};
     let isCorrect = false;

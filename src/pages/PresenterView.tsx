@@ -31,6 +31,8 @@ import {
 import { useRoomAuthority } from '@/hooks/useRoomAuthority';
 import { syncServerClock, isServerClockSynced } from '@/lib/serverClock';
 import { getQuestionStartLocal, useNow } from '@/lib/questionTimer';
+import { getQuestionIntroMs, QUESTION_SLIDE_MS, useQuestionPhase, usePreloadImage } from '@/lib/questionIntro';
+import { PODIUM_CEREMONY_MS } from '@/lib/podiumTimeline';
 import { ConnectionBanner } from '@/components/quiz/ConnectionBanner';
 import { CorrectMark } from '@/components/quiz/AnswerMarks';
 import { AnimatedLeaderboard } from '@/components/quiz/AnimatedLeaderboard';
@@ -139,13 +141,18 @@ const PresenterView = () => {
   const [localStart, setLocalStart] = useState<{ key: string; at: number } | null>(null);
   const questionKey = `${room?.session_number || 1}:${room?.current_question_index ?? 0}`;
   const timerActive = room?.status === 'active' && !showStartCountdown && room?.game_mode !== 'submarine';
+  const introMs = room?.question_intro_ms || 0;
   useEffect(() => {
-    if (timerActive) setLocalStart({ key: questionKey, at: Date.now() });
+    if (timerActive) setLocalStart({ key: questionKey, at: Date.now() + introMs });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerActive, questionKey]);
   const hasTimeLimitNow = !isRoomUnlimitedTime(room);
   const currentQ = quiz?.questions[room?.current_question_index ?? 0];
   const timeLimitSec = currentQ ? getQuestionEffectiveTimeLimit(room, currentQ) : 15;
   const startAt = (clockSynced ? getQuestionStartLocal(room) : null) ?? (localStart?.key === questionKey ? localStart.at : null);
+  // Bevezető: előbb csak a kérdés középen, aztán felcsúszik, végül jönnek a válaszok
+  const introPhase = useQuestionPhase(startAt);
+  usePreloadImage(quiz?.questions[room?.status === 'active' ? room.current_question_index + 1 : 0]?.imageUrl);
   const nowMs = useNow(500, !!timerActive && hasTimeLimitNow);
   const timer = !hasTimeLimitNow
     ? 999
@@ -167,7 +174,7 @@ const PresenterView = () => {
   useEffect(() => {
     if (!room || room.status !== 'completed') return;
     setShowRanglistaCompleted(false);
-    const t = setTimeout(() => setShowRanglistaCompleted(true), 5500);
+    const t = setTimeout(() => setShowRanglistaCompleted(true), PODIUM_CEREMONY_MS);
     return () => clearTimeout(t);
   }, [room?.status]);
 
@@ -205,7 +212,7 @@ const PresenterView = () => {
     }, 1000);
 
     try {
-      await startRoomQuiz(room.id);
+      await startRoomQuiz(room.id, room.game_mode === 'submarine' ? 0 : getQuestionIntroMs(quiz?.questions[0]));
       toast.success('Kvíz elindítva!');
     } catch (err: any) {
       toast.error('Hiba az indításkor: ' + err.message);
@@ -221,7 +228,7 @@ const PresenterView = () => {
         toast.success('Kvíz befejezve!');
         return;
       }
-      await goToQuestion(room.id, nextIndex);
+      await goToQuestion(room.id, nextIndex, getQuestionIntroMs(quiz.questions[nextIndex]));
       setShowLeaderboard(false);
     } catch (err: any) {
       toast.error('Hiba a kérdésváltáskor: ' + err.message);
@@ -270,6 +277,7 @@ const PresenterView = () => {
   const leaderboard = getLeaderboard();
   const hasTimeLimit = !isRoomUnlimitedTime(room);
   const showResults = (hasTimeLimit && timer === 0) || allAnswered;
+  const phase = showResults || (introMs === 0 && startAt === null) ? 'answers' : introPhase;
   const compactQuestion = showResults && !!currentQuestion?.imageUrl;
 
   return (
@@ -424,7 +432,15 @@ const PresenterView = () => {
                 />
               </motion.div>
             ) : currentQuestion ? (
-              <motion.div key={`q-${room.current_question_index}`} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full max-w-4xl">
+              <motion.div key={`q-${room.current_question_index}`} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={cn('w-full max-w-4xl', phase !== 'reading' && 'self-start pt-2')}>
+              {/* Bevezető alatt nagyobb, és mivel a válaszok még nincsenek kirakva, középen áll */}
+              <motion.div
+                layout="position"
+                layoutDependency={phase}
+                initial={false}
+                animate={{ scale: phase === 'reading' ? 1.12 : 1 }}
+                transition={{ duration: QUESTION_SLIDE_MS / 1000, ease: 'easeInOut' }}
+              >
               {/* Timer and progress */}
               <div className="mb-4 flex items-center justify-between">
                 <span className="font-display text-lg text-blue-200/90 font-bold">
@@ -467,6 +483,16 @@ const PresenterView = () => {
                 )}
               </div>
 
+              </motion.div>
+
+              {/* Felcsúszás közben a válaszok már foglalják a helyüket, de még nem látszanak */}
+              {phase !== 'reading' && (
+              <motion.div
+                className={cn(phase === 'moving' && 'invisible')}
+                initial={false}
+                animate={phase === 'answers' ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
+                transition={{ duration: 0.35 }}
+              >
               {/* Results Chart */}
               <QuestionResultsChart
                 question={currentQuestion}
@@ -613,6 +639,8 @@ const PresenterView = () => {
                 </div>
               )}
               </motion.div>
+              )}
+              </motion.div>
             ) : null
           )}
 
@@ -624,7 +652,7 @@ const PresenterView = () => {
                 </h2>
               </div>
               {leaderboard.length > 0 ? (
-                <Podium winners={leaderboard.slice(0, 3) as any} />
+                <Podium winners={leaderboard.slice(0, 3) as any} ceremony sound />
               ) : (
                 <div className="text-center py-8">
                   <Trophy className="mx-auto mb-4 h-16 w-16 text-accent opacity-20" />

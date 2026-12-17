@@ -56,6 +56,7 @@ const evaluate_1 = require("./evaluate");
 const GRADER_MIN_INSTANCES = (0, params_1.defineInt)("GRADER_MIN_INSTANCES", { default: 0 });
 const START_COUNTDOWN_MS = 4000;
 const LATE_GRACE_MS = 3000;
+const MAX_START_DELAY_MS = 20000;
 // Kvíz gyorsítótár példányon belül (egy kvíz alatt sok válasz jön ugyanarra a kvízre)
 const quizCache = new Map();
 const getQuizCached = async (quizId) => {
@@ -82,6 +83,14 @@ const calculateScore = (isCorrect, timeTakenMs, timeLimitMs) => {
         return 1000;
     const timeRatio = Math.max(0, 1 - timeTakenMs / timeLimitMs);
     return Math.round(100 + timeRatio * 900);
+};
+/** Ennyivel a kérdés indítása után jelentek meg a válaszok (visszaszámlálás + kérdés-bevezető) */
+const questionStartDelayMs = (room, questionIndex) => {
+    const stored = room.question_start_delays?.[String(questionIndex)];
+    if (typeof stored === "number" && stored >= 0)
+        return Math.min(stored, MAX_START_DELAY_MS);
+    // Régi kliens / régi szoba: csak az 1. kérdés előtt volt visszaszámlálás
+    return questionIndex === 0 ? START_COUNTDOWN_MS : 0;
 };
 const tsMillis = (v) => v instanceof admin.firestore.Timestamp ? v.toMillis() : null;
 exports.gradeAnswer = (0, firestore_1.onDocumentCreated)({
@@ -125,7 +134,7 @@ exports.gradeAnswer = (0, firestore_1.onDocumentCreated)({
         if (!isSubmarine) {
             const startTs = tsMillis(room.question_starts?.[String(a.question_index)]);
             if (startTs !== null && (room.session_number || 1) === (a.session_number || 1)) {
-                const startMs = startTs + (a.question_index === 0 ? START_COUNTDOWN_MS : 0);
+                const startMs = startTs + questionStartDelayMs(room, a.question_index);
                 timeTakenMs = Math.max(0, submittedMs - startMs);
                 if (limitMs > 0 && timeTakenMs > limitMs + LATE_GRACE_MS)
                     late = true;

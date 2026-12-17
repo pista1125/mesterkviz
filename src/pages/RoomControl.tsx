@@ -23,6 +23,7 @@ import {
   goToQuestion,
 } from '@/services/db';
 import { useRoomAuthority } from '@/hooks/useRoomAuthority';
+import { getQuestionIntroMs } from '@/lib/questionIntro';
 import { syncServerClock } from '@/lib/serverClock';
 
 const RoomControl = () => {
@@ -106,7 +107,7 @@ const RoomControl = () => {
   const startQuiz = async () => {
     if (!room) return;
     try {
-      await startRoomQuiz(room.id);
+      await startRoomQuiz(room.id, room.game_mode === 'submarine' ? 0 : getQuestionIntroMs(quiz?.questions[0]));
       setShowLeaderboard(false);
       toast.success('Kvíz elindítva!');
     } catch (err: any) {
@@ -122,7 +123,7 @@ const RoomControl = () => {
       return;
     }
     try {
-      await goToQuestion(room.id, nextIndex);
+      await goToQuestion(room.id, nextIndex, getQuestionIntroMs(quiz.questions[nextIndex]));
       setShowLeaderboard(false);
     } catch (err: any) {
       toast.error('Hiba a kérdésváltáskor: ' + err.message);

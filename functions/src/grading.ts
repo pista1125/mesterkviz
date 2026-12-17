@@ -22,6 +22,7 @@ const GRADER_MIN_INSTANCES = defineInt("GRADER_MIN_INSTANCES", { default: 0 });
 
 const START_COUNTDOWN_MS = 4000;
 const LATE_GRACE_MS = 3000;
+const MAX_START_DELAY_MS = 20000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
@@ -51,6 +52,14 @@ const calculateScore = (isCorrect: boolean, timeTakenMs: number, timeLimitMs: nu
   if (!timeLimitMs || timeLimitMs <= 0) return 1000;
   const timeRatio = Math.max(0, 1 - timeTakenMs / timeLimitMs);
   return Math.round(100 + timeRatio * 900);
+};
+
+/** Ennyivel a kérdés indítása után jelentek meg a válaszok (visszaszámlálás + kérdés-bevezető) */
+const questionStartDelayMs = (room: AnyRecord, questionIndex: number): number => {
+  const stored = room.question_start_delays?.[String(questionIndex)];
+  if (typeof stored === "number" && stored >= 0) return Math.min(stored, MAX_START_DELAY_MS);
+  // Régi kliens / régi szoba: csak az 1. kérdés előtt volt visszaszámlálás
+  return questionIndex === 0 ? START_COUNTDOWN_MS : 0;
 };
 
 const tsMillis = (v: unknown): number | null =>
@@ -100,7 +109,7 @@ export const gradeAnswer = onDocumentCreated(
       if (!isSubmarine) {
         const startTs = tsMillis(room.question_starts?.[String(a.question_index)]);
         if (startTs !== null && (room.session_number || 1) === (a.session_number || 1)) {
-          const startMs = startTs + (a.question_index === 0 ? START_COUNTDOWN_MS : 0);
+          const startMs = startTs + questionStartDelayMs(room, a.question_index);
           timeTakenMs = Math.max(0, submittedMs - startMs);
           if (limitMs > 0 && timeTakenMs > limitMs + LATE_GRACE_MS) late = true;
           if (limitMs > 0) timeTakenMs = Math.min(timeTakenMs, limitMs);
