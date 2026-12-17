@@ -10,13 +10,13 @@ import type { QuizQuestion } from '@/types/quiz';
  */
 
 /** A felcsúszás hossza – a bevezető utolsó szakasza */
-export const QUESTION_SLIDE_MS = 600;
+export const QUESTION_SLIDE_MS = 300;
 
-const READ_BASE_MS = 1500;
-const READ_PER_CHAR_MS = 60;
-const READ_IMAGE_MS = 1000;
-const READ_MIN_MS = 2500;
-const READ_MAX_MS = 7000;
+const READ_BASE_MS = 750;
+const READ_PER_CHAR_MS = 30;
+const READ_IMAGE_MS = 500;
+const READ_MIN_MS = 1250;
+const READ_MAX_MS = 3500;
 
 /** A kérdés olvasható hossza: HTML-jelölés és LaTeX-parancsok nélkül */
 const readableLength = (text: string): number =>

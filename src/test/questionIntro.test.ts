@@ -5,14 +5,14 @@ import { getPodiumTimeline, PODIUM_CEREMONY_MS } from '@/lib/podiumTimeline';
 describe('Kérdés-bevezető', () => {
   const reading = (text: string, imageUrl?: string) => getQuestionIntroMs({ text, imageUrl }) - QUESTION_SLIDE_MS;
 
-  it('a kérdés hosszával nő, 2,5 és 7 mp között', () => {
-    expect(reading('2 + 2 = ?')).toBe(2500);
-    expect(reading('a'.repeat(60))).toBe(5100);
-    expect(reading('a'.repeat(500))).toBe(7000);
+  it('a kérdés hosszával nő, 1,25 és 3,5 mp között', () => {
+    expect(reading('2 + 2 = ?')).toBe(1250);
+    expect(reading('a'.repeat(60))).toBe(2550);
+    expect(reading('a'.repeat(500))).toBe(3500);
   });
 
-  it('ábránál 1 mp-cel hosszabb', () => {
-    expect(reading('a'.repeat(60), 'x.svg')).toBe(6100);
+  it('ábránál fél mp-cel hosszabb', () => {
+    expect(reading('a'.repeat(60), 'x.svg')).toBe(3050);
   });
 
   it('a LaTeX- és HTML-jelölés nem számít bele', () => {
